@@ -1,0 +1,13 @@
+segment_start_utc,segment_hours,symbol,scenario,fill_mode,events,volume_usd,fills,gross_fees,net_fees,spread_pnl,net_pnl,net_cost_per_million,markout_5s,markout_30s,max_abs_position_notional,final_position,pause_events
+2026-12-10T07:42:08Z,0.03,XBTUSDTM,no_commission,through,330,0.0,0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0
+2026-12-10T07:42:08Z,0.03,XBTUSDTM,no_commission,touch,330,0.0,0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0
+2026-12-10T07:42:08Z,0.03,XBTUSDTM,commission_70_bonus_60,through,330,533.38,5,0.1067,0.0,-0.1464,-0.1464,274.57,-0.1132,-0.1576,533.36,0.011000000000000003,0
+2026-12-10T07:42:08Z,0.03,XBTUSDTM,commission_70_bonus_60,touch,330,533.38,5,0.1067,0.0,-0.1464,-0.1464,274.57,-0.1132,-0.1576,533.36,0.011000000000000003,0
+2026-12-10T07:42:08Z,0.03,ETHUSDTM,no_commission,through,633,0.0,0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0
+2026-12-10T07:42:08Z,0.03,ETHUSDTM,no_commission,touch,633,0.0,0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0
+2026-12-10T07:42:08Z,0.03,ETHUSDTM,commission_70_bonus_60,through,633,0.0,0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0
+2026-12-10T07:42:08Z,0.03,ETHUSDTM,commission_70_bonus_60,touch,633,0.0,0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0
+2026-12-10T07:42:08Z,0.03,SOLUSDTM,no_commission,through,826,0.0,0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0
+2026-12-10T07:42:08Z,0.03,SOLUSDTM,no_commission,touch,826,0.0,0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0
+2026-12-10T07:42:08Z,0.03,SOLUSDTM,commission_70_bonus_60,through,826,0.0,0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0
+2026-12-10T07:42:08Z,0.03,SOLUSDTM,commission_70_bonus_60,touch,826,1038.08,5,0.2076,0.0,-0.3204,-0.3204,308.7,-0.2152,-0.514,995.57,15.700000000000003,0
