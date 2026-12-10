@@ -1,0 +1,9 @@
+[project]
+name = "kbot"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["websockets>=12"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

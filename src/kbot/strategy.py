@@ -1,0 +1,130 @@
+"""Maker-only quoting logic with inventory skew and risk guards.
+
+Pure logic, no I/O: the same code runs in the backtester and (later) live.
+Units: prices in quote currency, sizes/positions in base units.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+from .fees import FeeModel
+
+
+@dataclass
+class StrategyParams:
+    tick: float = 0.1                 # price tick size of the instrument
+    lot: float = 0.001                # minimum size increment (base units)
+    order_notional: float = 500.0     # quote notional per order
+    edge_buffer_ticks: int = 1        # extra edge on top of net fee breakeven
+    vol_mult: float = 1.0             # k: half_spread >= k * sigma * mid
+    skew_ticks_per_order: float = 0.5 # gamma: ticks of skew per order-size of inventory
+    soft_cap_notional: float = 2000.0 # above this, quote only the reducing side
+    hard_cap_notional: float = 5000.0 # above this, quote nothing new on the increasing side
+    refresh_ticks: int = 2            # requote if mid moved this many ticks
+    refresh_secs: float = 5.0         # ...or this long since last quote
+    vol_halflife_secs: float = 30.0   # EWMA half-life for volatility
+    vol_pause: float = 0.002          # pause quoting if 1s sigma (fraction) exceeds this
+    daily_loss_limit: float = 50.0    # stop for the day when net PnL < -limit (quote ccy)
+    stale_inventory_secs: float = 120.0  # after this, join best price on the reducing side
+
+
+@dataclass
+class Quote:
+    bid_px: float | None
+    bid_qty: float
+    ask_px: float | None
+    ask_qty: float
+    reason: str = ""
+
+
+@dataclass
+class VolEstimator:
+    """EWMA of squared log mid returns, normalised to a 1-second horizon."""
+    halflife_secs: float
+    var_per_sec: float = 0.0
+    last_mid: float | None = None
+    last_t: float | None = None
+    _warm: int = field(default=0, repr=False)
+
+    def update(self, t: float, mid: float) -> None:
+        if self.last_mid is not None and self.last_t is not None and t > self.last_t:
+            dt = t - self.last_t
+            r = math.log(mid / self.last_mid)
+            alpha = 1 - 0.5 ** (dt / self.halflife_secs)
+            self.var_per_sec = (1 - alpha) * self.var_per_sec + alpha * (r * r / dt)
+            self._warm += 1
+        self.last_mid, self.last_t = mid, t
+
+    @property
+    def sigma_1s(self) -> float:
+        return math.sqrt(max(self.var_per_sec, 0.0))
+
+    @property
+    def warm(self) -> bool:
+        return self._warm >= 20
+
+
+def _round_down(x: float, step: float) -> float:
+    return math.floor(x / step + 1e-9) * step
+
+
+def _round_up(x: float, step: float) -> float:
+    return math.ceil(x / step - 1e-9) * step
+
+
+class Quoter:
+    def __init__(self, params: StrategyParams, fees: FeeModel):
+        self.p = params
+        self.fees = fees
+        self.vol = VolEstimator(params.vol_halflife_secs)
+
+    def min_half_spread(self, mid: float) -> float:
+        """Half-spread (price units) needed to break even on a maker round trip."""
+        rt = max(self.fees.net_round_trip_rate(maker_both_sides=True), 0.0)
+        return mid * rt / 2 + self.p.edge_buffer_ticks * self.p.tick
+
+    def quote(self, t: float, best_bid: float, best_ask: float, position: float,
+              day_pnl: float = 0.0, inventory_age: float = 0.0) -> Quote:
+        p = self.p
+        mid = (best_bid + best_ask) / 2
+        self.vol.update(t, mid)
+
+        if day_pnl < -p.daily_loss_limit:
+            return Quote(None, 0, None, 0, "daily_loss_limit")
+        if self.vol.warm and self.vol.sigma_1s > p.vol_pause:
+            return Quote(None, 0, None, 0, "vol_pause")
+
+        half = max(self.min_half_spread(mid), p.vol_mult * self.vol.sigma_1s * mid)
+
+        qty = max(_round_down(p.order_notional / mid, p.lot), p.lot)
+        inv_orders = position * mid / p.order_notional        # inventory in "order units"
+        skew = inv_orders * p.skew_ticks_per_order * p.tick    # long -> shift quotes down
+
+        bid = _round_down(mid - half - skew, p.tick)
+        ask = _round_up(mid + half - skew, p.tick)
+
+        # Stale inventory: join the touch on the reducing side (still maker).
+        if inventory_age > p.stale_inventory_secs and position != 0:
+            if position > 0:
+                ask = min(ask, best_ask)
+            else:
+                bid = max(bid, best_bid)
+
+        # Post-only: never cross the book.
+        bid = min(bid, best_ask - p.tick)
+        ask = max(ask, best_bid + p.tick)
+
+        pos_notional = position * mid
+        bid_qty, ask_qty = qty, qty
+        reason = "two_sided"
+        if pos_notional >= p.soft_cap_notional:
+            bid_qty, reason = 0.0, "soft_cap_long"
+        elif pos_notional <= -p.soft_cap_notional:
+            ask_qty, reason = 0.0, "soft_cap_short"
+        if pos_notional >= p.hard_cap_notional:
+            bid_qty, reason = 0.0, "hard_cap_long"
+        if pos_notional <= -p.hard_cap_notional:
+            ask_qty, reason = 0.0, "hard_cap_short"
+
+        return Quote(bid if bid_qty else None, bid_qty, ask if ask_qty else None, ask_qty, reason)

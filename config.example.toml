@@ -1,0 +1,27 @@
+# Copy to config.toml and tune. Values are starting points, not recommendations.
+
+[fees]
+maker = 0.0002                 # KuCoin Futures VIP0 maker (0.02%)
+taker = 0.0006                 # KuCoin Futures VIP0 taker (0.06%)
+commission_rate = 0.0          # set to 0.70 ONLY after KuCoin confirms bot/API volume earns commission
+volume_bonus_per_million = 0.0 # set to 60 ONLY after the same confirmation
+
+[strategy]
+tick = 0.1                     # from contracts.json written by the recorder
+lot = 0.001
+order_notional = 500.0
+edge_buffer_ticks = 1
+vol_mult = 1.0
+skew_ticks_per_order = 0.5
+soft_cap_notional = 2000.0
+hard_cap_notional = 5000.0
+refresh_ticks = 2
+refresh_secs = 5.0
+vol_halflife_secs = 30.0
+vol_pause = 0.002
+daily_loss_limit = 50.0
+stale_inventory_secs = 120.0
+
+[backtest]
+latency_ms = 150
+fill_mode = "through"          # "through" (conservative) or "touch" (optimistic, ignores queue)
