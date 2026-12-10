@@ -2,16 +2,16 @@ name: record-and-simulate
 
 # Records public KuCoin Futures market data, then runs simulations on it.
 # Simulation only: no API keys, no orders, no funds.
-# Four ~5h40m segments per day (~22.7h coverage).
+# 30-minute cycle: ~27 min recording per segment, every :03 and :33 UTC.
 
 on:
   schedule:
-    - cron: "7 0,6,12,18 * * *"
+    - cron: "3,33 * * * *"
   workflow_dispatch:
     inputs:
       duration:
         description: "Recording seconds"
-        default: "20400"
+        default: "1620"
 
 permissions:
   contents: write
@@ -26,7 +26,7 @@ env:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -40,7 +40,7 @@ jobs:
         run: |
           echo "SEGMENT_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
           echo "SEGMENT_TAG=$(date -u +%Y%m%dT%H%M)" >> "$GITHUB_ENV"
-          python -m kbot.recorder $SYMBOLS --out data/segment --duration "${{ inputs.duration || '20400' }}"
+          python -m kbot.recorder $SYMBOLS --out data/segment --duration "${{ inputs.duration || '1620' }}"
           ls -la data/segment
           wc -l data/segment/*.jsonl || true
 
@@ -57,7 +57,7 @@ jobs:
         with:
           name: market-data-${{ env.SEGMENT_TAG }}
           path: data/segment/
-          retention-days: 30
+          retention-days: 14
 
       - name: Commit results
         run: |
