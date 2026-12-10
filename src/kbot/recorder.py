@@ -2,7 +2,7 @@
 
 Public data only -- no API key needed.
 
-  python -m kbot.recorder XBTUSDTM ETHUSDTM --out data/
+  python -m kbot.recorder XBTUSDTM ETHUSDTM --out data/ [--duration 3600]
 
 Writes data/<SYMBOL>-<YYYYMMDD>.jsonl in the backtester's event format.
 Sizes are converted from contracts to base units using the contract multiplier.
@@ -120,8 +120,19 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("symbols", nargs="+", help="e.g. XBTUSDTM ETHUSDTM")
     ap.add_argument("--out", default="data")
+    ap.add_argument("--duration", type=float, default=0, help="stop after N seconds (0 = run forever)")
     a = ap.parse_args(argv)
-    asyncio.run(record(a.symbols, Path(a.out)))
+    asyncio.run(_run(a.symbols, Path(a.out), a.duration))
+
+
+async def _run(symbols: list[str], out: Path, duration: float) -> None:
+    if duration <= 0:
+        await record(symbols, out)
+        return
+    try:
+        await asyncio.wait_for(record(symbols, out), timeout=duration)
+    except asyncio.TimeoutError:
+        print(f"[recorder] duration {duration:.0f}s reached, stopping", flush=True)
 
 
 if __name__ == "__main__":

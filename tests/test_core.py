@@ -42,3 +42,16 @@ def test_backtest_runs_and_accounts_consistently():
     res = run(evs, StrategyParams(tick=0.01, lot=0.01), FeeModel(), fill_mode="touch")
     assert res.fills > 0 and res.volume > 0
     assert math.isclose(res.net_pnl, res.spread_pnl - res.net_fees, abs_tol=1e-9)
+
+
+def test_report_writes_all_scenarios(tmp_path):
+    import csv, json
+    from kbot.report import main as report_main
+    seg = tmp_path / "seg"; seg.mkdir()
+    evs = sorted(generate(hours=0.2), key=lambda e: e["t"])
+    (seg / "TESTUSDTM-20261210.jsonl").write_text("\n".join(json.dumps(e) for e in evs))
+    (seg / "contracts.json").write_text(json.dumps({"TESTUSDTM": {"multiplier": 0.01, "tick": 0.01, "lot": 1}}))
+    out = tmp_path / "res.csv"
+    report_main(["--data", str(seg), "--segment-start", "2026-12-10T00:00:00Z", "--out", str(out)])
+    rows = list(csv.DictReader(open(out)))
+    assert len(rows) == 4 and {r["scenario"] for r in rows} == {"no_commission", "commission_70_bonus_60"}
