@@ -1,0 +1,48 @@
+name: research-record
+
+# Research branch only: records public KuCoin Futures market data and commits the
+# raw JSONL (gzipped) to this branch every ~30 min so strategy variants can be
+# backtested offline. Simulation only: no API keys, no orders, no funds.
+
+on:
+  push:
+    branches: [research/strategy]
+    paths: [".github/workflows/research-record.yml", "research/RECORD_TRIGGER"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: research-record
+  cancel-in-progress: false
+
+env:
+  SYMBOLS: "XBTUSDTM ETHUSDTM SOLUSDTM DOGEUSDTM"
+  CHUNKS: "11"          # 11 x 30 min = 5.5 h per run
+  CHUNK_SECS: "1790"
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Record in chunks and commit each
+        env:
+          PYTHONPATH: src
+        run: |
+          git config user.name "kbot-actions"
+          git config user.email "actions@users.noreply.github.com"
+          for i in $(seq 1 $CHUNKS); do
+            tag=$(date -u +%Y%m%dT%H%M%S)
+            out=research/raw/$tag
+            python -m kbot.recorder $SYMBOLS --out "$out" --duration "$CHUNK_SECS" || true
+            gzip -f "$out"/*.jsonl || true
+            git add research/raw
+            git commit -q -m "research: raw data $tag" || continue
+            for k in 1 2 3; do git pull -q --rebase origin research/strategy && git push -q && break; sleep 5; done
+          done
