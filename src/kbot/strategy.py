@@ -27,6 +27,12 @@ class StrategyParams:
     vol_pause: float = 0.002          # pause quoting if 1s sigma (fraction) exceeds this
     daily_loss_limit: float = 50.0    # stop for the day when net PnL < -limit (quote ccy)
     stale_inventory_secs: float = 120.0  # after this, join best price on the reducing side
+    # Price-relative knobs (basis points of mid). Tick-based knobs above are tiny on
+    # high-priced contracts (1 XBT tick ~ 0.01 bp), so these scale with price instead.
+    # Defaults of 0 / False keep the original behaviour.
+    edge_buffer_bps: float = 0.0      # extra edge, bps of mid, on top of fee breakeven
+    skew_bps_per_order: float = 0.0   # bps of mid shifted per order-size of inventory
+    use_microprice: bool = False      # size-weighted reference price instead of mid
 
 
 @dataclass
@@ -82,13 +88,19 @@ class Quoter:
     def min_half_spread(self, mid: float) -> float:
         """Half-spread (price units) needed to break even on a maker round trip."""
         rt = max(self.fees.net_round_trip_rate(maker_both_sides=True), 0.0)
-        return mid * rt / 2 + self.p.edge_buffer_ticks * self.p.tick
+        return (mid * rt / 2 + self.p.edge_buffer_ticks * self.p.tick
+                + mid * self.p.edge_buffer_bps / 10_000)
 
     def quote(self, t: float, best_bid: float, best_ask: float, position: float,
-              day_pnl: float = 0.0, inventory_age: float = 0.0) -> Quote:
+              day_pnl: float = 0.0, inventory_age: float = 0.0,
+              bid_size: float = 0.0, ask_size: float = 0.0) -> Quote:
         p = self.p
         mid = (best_bid + best_ask) / 2
         self.vol.update(t, mid)
+        ref = mid
+        if p.use_microprice and bid_size > 0 and ask_size > 0:
+            # Heavier bid size -> price more likely to tick up -> lean the reference up.
+            ref = (best_bid * ask_size + best_ask * bid_size) / (bid_size + ask_size)
 
         if day_pnl < -p.daily_loss_limit:
             return Quote(None, 0, None, 0, "daily_loss_limit")
@@ -99,10 +111,11 @@ class Quoter:
 
         qty = max(_round_down(p.order_notional / mid, p.lot), p.lot)
         inv_orders = position * mid / p.order_notional        # inventory in "order units"
-        skew = inv_orders * p.skew_ticks_per_order * p.tick    # long -> shift quotes down
+        skew = inv_orders * (p.skew_ticks_per_order * p.tick
+                             + mid * p.skew_bps_per_order / 10_000)  # long -> shift quotes down
 
-        bid = _round_down(mid - half - skew, p.tick)
-        ask = _round_up(mid + half - skew, p.tick)
+        bid = _round_down(ref - half - skew, p.tick)
+        ask = _round_up(ref + half - skew, p.tick)
 
         # Stale inventory: join the touch on the reducing side (still maker).
         if inventory_age > p.stale_inventory_secs and position != 0:

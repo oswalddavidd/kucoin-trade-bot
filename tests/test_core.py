@@ -55,3 +55,43 @@ def test_report_writes_all_scenarios(tmp_path):
     report_main(["--data", str(seg), "--segment-start", "2026-12-10T00:00:00Z", "--out", str(out)])
     rows = list(csv.DictReader(open(out)))
     assert len(rows) == 4 and {r["scenario"] for r in rows} == {"no_commission", "commission_70_bonus_60"}
+
+
+def test_bps_skew_moves_quotes_on_high_priced_contracts():
+    # XBT-like: tick 0.1 on a ~100k price. Tick-based skew barely moves; bps skew must.
+    base = StrategyParams(tick=0.1, lot=0.001, order_notional=500)
+    flat = Quoter(base, FeeModel()).quote(0.0, 100_000.0, 100_000.1, 0.0)
+    tick_long = Quoter(base, FeeModel()).quote(0.0, 100_000.0, 100_000.1, 0.01)   # $1000 long
+    from dataclasses import replace
+    bps_long = Quoter(replace(base, skew_bps_per_order=1.0), FeeModel()).quote(
+        0.0, 100_000.0, 100_000.1, 0.01)
+    assert flat.ask_px - tick_long.ask_px <= 0.2               # ~0.01 bp: effectively no skew
+    assert flat.ask_px - bps_long.ask_px >= 19.0               # 2 orders x 1 bp ~ $20
+
+
+def test_microprice_leans_toward_heavier_side():
+    from dataclasses import replace
+    p = replace(StrategyParams(tick=0.01, lot=0.01), use_microprice=True)
+    heavy_bid = Quoter(p, FeeModel()).quote(0.0, 100.0, 100.02, 0.0, bid_size=90, ask_size=10)
+    heavy_ask = Quoter(p, FeeModel()).quote(0.0, 100.0, 100.02, 0.0, bid_size=10, ask_size=90)
+    assert heavy_bid.bid_px >= heavy_ask.bid_px and heavy_bid.ask_px >= heavy_ask.ask_px
+    assert (heavy_bid.bid_px, heavy_bid.ask_px) != (heavy_ask.bid_px, heavy_ask.ask_px)
+
+
+def test_new_knobs_default_to_original_behaviour():
+    p = StrategyParams(tick=0.01, lot=0.01)
+    a = Quoter(p, FeeModel()).quote(0.0, 100.0, 100.01, 3.0)
+    b = Quoter(p, FeeModel()).quote(0.0, 100.0, 100.01, 3.0, bid_size=50, ask_size=1)
+    assert (a.bid_px, a.ask_px) == (b.bid_px, b.ask_px)
+
+
+def test_sweep_runs_on_segment_dirs(tmp_path):
+    import gzip, json
+    from kbot.sweep import sweep
+    seg = tmp_path / "20261210T0000"; seg.mkdir()
+    evs = sorted(generate(hours=0.1), key=lambda e: e["t"])
+    with gzip.open(seg / "TESTUSDTM-20261210.jsonl.gz", "wt") as fh:
+        fh.write("\n".join(json.dumps(e) for e in evs))
+    (seg / "contracts.json").write_text(json.dumps({"TESTUSDTM": {"multiplier": 0.01, "tick": 0.01, "lot": 1}}))
+    rows = sweep(tmp_path, {"skew_bps_per_order": [0.0, 1.0]}, ["no_commission"], ["touch"])
+    assert {r["symbol"] for r in rows} == {"TESTUSDTM", "ALL"} and len(rows) == 4

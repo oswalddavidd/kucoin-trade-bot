@@ -76,6 +76,7 @@ def run(events, params: StrategyParams, fees: FeeModel, latency_ms: float = 150.
     last_quote_t = -1e18
     last_quote_mid = None
     best_bid = best_ask = None
+    bsz = asz = 0.0
     fills: list[Fill] = []
     mids_t: list[float] = []
     mids: list[float] = []
@@ -89,6 +90,7 @@ def run(events, params: StrategyParams, fees: FeeModel, latency_ms: float = 150.
         t = ev["t"] / 1000.0
         if ev["type"] == "book":
             best_bid, best_ask = float(ev["bid"]), float(ev["ask"])
+            bsz, asz = float(ev.get("bsz", 0.0)), float(ev.get("asz", 0.0))
             if best_bid <= 0 or best_ask <= best_bid:
                 continue
             mid = (best_bid + best_ask) / 2
@@ -104,7 +106,8 @@ def run(events, params: StrategyParams, fees: FeeModel, latency_ms: float = 150.
             moved = last_quote_mid is not None and abs(mid - last_quote_mid) >= params.refresh_ticks * params.tick
             if need_requote or moved or t - last_quote_t >= params.refresh_secs:
                 age = 0.0 if inv_since is None else t - inv_since
-                qt = q.quote(t, best_bid, best_ask, pos, day_pnl=day_pnl, inventory_age=age)
+                qt = q.quote(t, best_bid, best_ask, pos, day_pnl=day_pnl, inventory_age=age,
+                             bid_size=bsz, ask_size=asz)
                 if qt.reason not in ("two_sided",):
                     res.halted_reasons[qt.reason] = res.halted_reasons.get(qt.reason, 0) + 1
                 orders["buy"] = Order("buy", qt.bid_px, qt.bid_qty, t + lat) if qt.bid_px else None
