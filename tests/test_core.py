@@ -95,3 +95,13 @@ def test_sweep_runs_on_segment_dirs(tmp_path):
     (seg / "contracts.json").write_text(json.dumps({"TESTUSDTM": {"multiplier": 0.01, "tick": 0.01, "lot": 1}}))
     rows = sweep(tmp_path, {"skew_bps_per_order": [0.0, 1.0]}, ["no_commission"], ["touch"])
     assert {r["symbol"] for r in rows} == {"TESTUSDTM", "ALL"} and len(rows) == 4
+
+
+def test_fill_cooldown_widens_only_the_filled_side_and_decays():
+    from dataclasses import replace
+    p = replace(StrategyParams(tick=0.01, lot=0.01), fill_widen_bps=10.0, fill_widen_secs=20.0)
+    base = Quoter(p, FeeModel()).quote(100.0, 100.0, 100.01, 0.0)
+    just = Quoter(p, FeeModel()).quote(100.0, 100.0, 100.01, 0.0, last_buy_fill_t=100.0)
+    later = Quoter(p, FeeModel()).quote(100.0, 100.0, 100.01, 0.0, last_buy_fill_t=70.0)
+    assert just.bid_px <= base.bid_px - 0.09 and just.ask_px == base.ask_px
+    assert later.bid_px == base.bid_px

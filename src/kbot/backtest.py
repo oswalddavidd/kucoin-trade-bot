@@ -77,6 +77,7 @@ def run(events, params: StrategyParams, fees: FeeModel, latency_ms: float = 150.
     last_quote_mid = None
     best_bid = best_ask = None
     bsz = asz = 0.0
+    last_fill_t = {"buy": None, "sell": None}
     fills: list[Fill] = []
     mids_t: list[float] = []
     mids: list[float] = []
@@ -107,7 +108,8 @@ def run(events, params: StrategyParams, fees: FeeModel, latency_ms: float = 150.
             if need_requote or moved or t - last_quote_t >= params.refresh_secs:
                 age = 0.0 if inv_since is None else t - inv_since
                 qt = q.quote(t, best_bid, best_ask, pos, day_pnl=day_pnl, inventory_age=age,
-                             bid_size=bsz, ask_size=asz)
+                             bid_size=bsz, ask_size=asz,
+                             last_buy_fill_t=last_fill_t["buy"], last_sell_fill_t=last_fill_t["sell"])
                 if qt.reason not in ("two_sided",):
                     res.halted_reasons[qt.reason] = res.halted_reasons.get(qt.reason, 0) + 1
                 orders["buy"] = Order("buy", qt.bid_px, qt.bid_qty, t + lat) if qt.bid_px else None
@@ -137,6 +139,7 @@ def run(events, params: StrategyParams, fees: FeeModel, latency_ms: float = 150.
             pos += sign * fq
             cash -= sign * notional
             fills.append(Fill(t, ours.side, ours.px, fq, fee))
+            last_fill_t[ours.side] = t
             ours.qty -= fq
             if abs(pos) < 1e-12:
                 pos, inv_since = 0.0, None

@@ -33,6 +33,8 @@ class StrategyParams:
     edge_buffer_bps: float = 0.0      # extra edge, bps of mid, on top of fee breakeven
     skew_bps_per_order: float = 0.0   # bps of mid shifted per order-size of inventory
     use_microprice: bool = False      # size-weighted reference price instead of mid
+    fill_widen_bps: float = 0.0       # after a fill, widen THAT side by this many bps...
+    fill_widen_secs: float = 0.0      # ...decaying linearly to 0 over this many seconds
 
 
 @dataclass
@@ -93,7 +95,8 @@ class Quoter:
 
     def quote(self, t: float, best_bid: float, best_ask: float, position: float,
               day_pnl: float = 0.0, inventory_age: float = 0.0,
-              bid_size: float = 0.0, ask_size: float = 0.0) -> Quote:
+              bid_size: float = 0.0, ask_size: float = 0.0,
+              last_buy_fill_t: float | None = None, last_sell_fill_t: float | None = None) -> Quote:
         p = self.p
         mid = (best_bid + best_ask) / 2
         self.vol.update(t, mid)
@@ -114,8 +117,16 @@ class Quoter:
         skew = inv_orders * (p.skew_ticks_per_order * p.tick
                              + mid * p.skew_bps_per_order / 10_000)  # long -> shift quotes down
 
-        bid = _round_down(ref - half - skew, p.tick)
-        ask = _round_up(ref + half - skew, p.tick)
+        # Fill cooldown: a fill that was swept through often means the move continues,
+        # so back off on the side that just filled.
+        def widen(last_t: float | None) -> float:
+            if p.fill_widen_bps <= 0 or p.fill_widen_secs <= 0 or last_t is None:
+                return 0.0
+            left = 1 - (t - last_t) / p.fill_widen_secs
+            return mid * p.fill_widen_bps / 10_000 * max(left, 0.0)
+
+        bid = _round_down(ref - half - skew - widen(last_buy_fill_t), p.tick)
+        ask = _round_up(ref + half - skew + widen(last_sell_fill_t), p.tick)
 
         # Stale inventory: join the touch on the reducing side (still maker).
         if inventory_age > p.stale_inventory_secs and position != 0:
