@@ -12,9 +12,9 @@ markouts are -0.7 to -2 bp at 1-30 s on every symbol, vs a quoted spread of
 
 | Variant (commission_70_bonus_60) | through vol / $ per 1M | touch vol / $ per 1M |
 |---|---|---|
-| Baseline (current defaults) | $25.9k / +$36 | $53.1k / +$110 |
-| join_touch, soft cap 1000 | $53.9k / -$1 | $190k / +$105 |
-| join_touch + imbalance pull 0.6 | $42.5k / +$15 | $136k / +$70 |
+| Baseline (current defaults) | $25.7k / -$14 | $53.0k / +$92 |
+| join_touch, soft cap 1000 | $53.9k / -$1 | $172k / +$108 |
+| join_touch + imbalance pull 0.6 + 2 bp fill cooldown | $42.5k / +$15 | $136k / +$70 |
 | **Candidate A: 0.5 bp off fair, no skew, no vol term** | **$20.3k / +$10** | **$44.6k / -$8** |
 
 (positive $ per 1M = cost, negative = earned)
