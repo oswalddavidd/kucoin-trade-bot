@@ -1,0 +1,22 @@
+{
+  "XBTUSDTM": {
+    "multiplier": 0.001,
+    "tick": 0.1,
+    "lot": 1.0
+  },
+  "ETHUSDTM": {
+    "multiplier": 0.01,
+    "tick": 0.01,
+    "lot": 1.0
+  },
+  "SOLUSDTM": {
+    "multiplier": 0.1,
+    "tick": 0.001,
+    "lot": 1.0
+  },
+  "DOGEUSDTM": {
+    "multiplier": 100.0,
+    "tick": 1e-05,
+    "lot": 1.0
+  }
+}
