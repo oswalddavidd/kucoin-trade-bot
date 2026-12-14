@@ -101,9 +101,13 @@ def sweep(root: Path, grid: dict, scenarios: list[str], fill_modes: list[str]) -
 
 
 def rank_key(r: dict):
-    breaks_even = r["net_pnl"] >= 0
-    cost = r["net_cost_per_million"] if r["net_cost_per_million"] != "" else 1e9
-    return (not breaks_even, -r["volume_usd"] if breaks_even else cost)
+    """Variants with no volume rank last; then net >= 0 first (more volume better),
+    then lowest net cost per $1M."""
+    if not r["volume_usd"]:
+        return (2, 0.0)
+    if r["net_pnl"] >= 0:
+        return (0, -r["volume_usd"])
+    return (1, r["net_cost_per_million"])
 
 
 def main(argv=None) -> None:

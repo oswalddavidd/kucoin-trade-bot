@@ -105,3 +105,17 @@ def test_fill_cooldown_widens_only_the_filled_side_and_decays():
     later = Quoter(p, FeeModel()).quote(100.0, 100.0, 100.01, 0.0, last_buy_fill_t=70.0)
     assert just.bid_px <= base.bid_px - 0.09 and just.ask_px == base.ask_px
     assert later.bid_px == base.bid_px
+
+
+def test_join_touch_quotes_at_best_prices_when_flat():
+    from dataclasses import replace
+    p = replace(StrategyParams(tick=0.1, lot=0.001), join_touch=True)
+    q = Quoter(p, FeeModel()).quote(0.0, 46_000.0, 46_000.1, 0.0)
+    assert math.isclose(q.bid_px, 46_000.0) and math.isclose(q.ask_px, 46_000.1)
+
+
+def test_sweep_ranks_zero_volume_last():
+    from kbot.sweep import rank_key
+    zero = {"volume_usd": 0.0, "net_pnl": 0.0, "net_cost_per_million": ""}
+    lossy = {"volume_usd": 1000.0, "net_pnl": -1.0, "net_cost_per_million": 1000.0}
+    assert rank_key(lossy) < rank_key(zero)

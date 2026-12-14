@@ -33,6 +33,8 @@ class StrategyParams:
     edge_buffer_bps: float = 0.0      # extra edge, bps of mid, on top of fee breakeven
     skew_bps_per_order: float = 0.0   # bps of mid shifted per order-size of inventory
     use_microprice: bool = False      # size-weighted reference price instead of mid
+    join_touch: bool = False          # quote AT best bid/ask (then skew/cooldown), ignoring
+                                      # the fee/vol half-spread: for zero-net-fee regimes only
     fill_widen_bps: float = 0.0       # after a fill, widen THAT side by this many bps...
     fill_widen_secs: float = 0.0      # ...decaying linearly to 0 over this many seconds
 
@@ -125,8 +127,12 @@ class Quoter:
             left = 1 - (t - last_t) / p.fill_widen_secs
             return mid * p.fill_widen_bps / 10_000 * max(left, 0.0)
 
-        bid = _round_down(ref - half - skew - widen(last_buy_fill_t), p.tick)
-        ask = _round_up(ref + half - skew + widen(last_sell_fill_t), p.tick)
+        if p.join_touch:
+            bid_base, ask_base = best_bid, best_ask
+        else:
+            bid_base, ask_base = ref - half, ref + half
+        bid = _round_down(bid_base - skew - widen(last_buy_fill_t), p.tick)
+        ask = _round_up(ask_base - skew + widen(last_sell_fill_t), p.tick)
 
         # Stale inventory: join the touch on the reducing side (still maker).
         if inventory_age > p.stale_inventory_secs and position != 0:
