@@ -35,6 +35,8 @@ class StrategyParams:
     use_microprice: bool = False      # size-weighted reference price instead of mid
     join_touch: bool = False          # quote AT best bid/ask (then skew/cooldown), ignoring
                                       # the fee/vol half-spread: for zero-net-fee regimes only
+    imbalance_pull: float = 0.0       # if >0: drop the bid when (bsz-asz)/(bsz+asz) < -x
+                                      # (thin bid, likely to tick down), drop the ask when > x
     fill_widen_bps: float = 0.0       # after a fill, widen THAT side by this many bps...
     fill_widen_secs: float = 0.0      # ...decaying linearly to 0 over this many seconds
 
@@ -156,5 +158,13 @@ class Quoter:
             bid_qty, reason = 0.0, "hard_cap_long"
         if pos_notional <= -p.hard_cap_notional:
             ask_qty, reason = 0.0, "hard_cap_short"
+
+        if p.imbalance_pull > 0 and bid_size > 0 and ask_size > 0:
+            imb = (bid_size - ask_size) / (bid_size + ask_size)
+            # Never pull the side that reduces inventory.
+            if imb < -p.imbalance_pull and position >= 0:
+                bid_qty, reason = 0.0, "imbalance_pull_bid"
+            elif imb > p.imbalance_pull and position <= 0:
+                ask_qty, reason = 0.0, "imbalance_pull_ask"
 
         return Quote(bid if bid_qty else None, bid_qty, ask if ask_qty else None, ask_qty, reason)

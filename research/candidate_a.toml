@@ -1,0 +1,9 @@
+# Candidate A (research, NOT for live use). Only meaningful in the commission_70_bonus_60
+# scenario: it relies on net maker fee ~0 and loses money without the rebate.
+[strategy]
+edge_buffer_bps = 0.5      # quote 0.5 bp outside the fee breakeven (which is ~0 with rebate)
+vol_mult = 0.0             # fixed distance; vol term only reduced volume
+skew_bps_per_order = 0.0   # bps skew consistently hurt on this data
+soft_cap_notional = 1000.0
+join_touch = false
+use_microprice = false

@@ -119,3 +119,12 @@ def test_sweep_ranks_zero_volume_last():
     zero = {"volume_usd": 0.0, "net_pnl": 0.0, "net_cost_per_million": ""}
     lossy = {"volume_usd": 1000.0, "net_pnl": -1.0, "net_cost_per_million": 1000.0}
     assert rank_key(lossy) < rank_key(zero)
+
+
+def test_imbalance_pull_drops_thin_side_but_never_the_reducing_side():
+    from dataclasses import replace
+    p = replace(StrategyParams(tick=0.01, lot=0.01), join_touch=True, imbalance_pull=0.5)
+    thin_bid = Quoter(p, FeeModel()).quote(0.0, 100.0, 100.01, 0.0, bid_size=5, ask_size=95)
+    assert thin_bid.bid_px is None and thin_bid.ask_px is not None
+    short = Quoter(p, FeeModel()).quote(0.0, 100.0, 100.01, -3.0, bid_size=5, ask_size=95)
+    assert short.bid_px is not None      # buying reduces a short: keep it
