@@ -118,6 +118,9 @@ def run(events, params: StrategyParams, fees: FeeModel, latency_ms: float = 150.
 
         elif ev["type"] == "trade":
             px, tq, taker = float(ev["px"]), float(ev["qty"]), ev["side"]
+            q.on_trade(t, px, tq, taker)   # after-the-fact info only; fill check below uses live orders
+            if params.flow_pull > 0:
+                need_requote = True
             ours = orders["buy"] if taker == "sell" else orders["sell"]
             if ours is None or ours.qty <= 0 or t < ours.live_at:
                 continue

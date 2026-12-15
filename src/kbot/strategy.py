@@ -37,6 +37,9 @@ class StrategyParams:
                                       # the fee/vol half-spread: for zero-net-fee regimes only
     imbalance_pull: float = 0.0       # if >0: drop the bid when (bsz-asz)/(bsz+asz) < -x
                                       # (thin bid, likely to tick down), drop the ask when > x
+    flow_pull: float = 0.0            # if >0: pull the side being hit when recent taker flow
+                                      # is one-sided: |signed/total| EWMA notional > x
+    flow_halflife_secs: float = 5.0
     fill_widen_bps: float = 0.0       # after a fill, widen THAT side by this many bps...
     fill_widen_secs: float = 0.0      # ...decaying linearly to 0 over this many seconds
 
@@ -90,6 +93,23 @@ class Quoter:
         self.p = params
         self.fees = fees
         self.vol = VolEstimator(params.vol_halflife_secs)
+        self._flow_signed = self._flow_total = 0.0
+        self._flow_t: float | None = None
+
+    def on_trade(self, t: float, px: float, qty: float, taker_side: str) -> None:
+        """Feed public trades (taker side) for the flow filter."""
+        if self._flow_t is not None and t > self._flow_t:
+            decay = 0.5 ** ((t - self._flow_t) / self.p.flow_halflife_secs)
+            self._flow_signed *= decay
+            self._flow_total *= decay
+        self._flow_t = t
+        n = px * qty
+        self._flow_signed += n if taker_side == "buy" else -n
+        self._flow_total += n
+
+    def flow(self, t: float) -> float:
+        """Recent taker flow in [-1, 1]: +1 all aggressive buying, -1 all selling."""
+        return self._flow_signed / self._flow_total if self._flow_total > 0 else 0.0
 
     def min_half_spread(self, mid: float) -> float:
         """Half-spread (price units) needed to break even on a maker round trip."""
@@ -166,5 +186,12 @@ class Quoter:
                 bid_qty, reason = 0.0, "imbalance_pull_bid"
             elif imb > p.imbalance_pull and position <= 0:
                 ask_qty, reason = 0.0, "imbalance_pull_ask"
+
+        if p.flow_pull > 0:
+            f = self.flow(t)
+            if f < -p.flow_pull and position >= 0:      # sellers hitting bids: step aside
+                bid_qty, reason = 0.0, "flow_pull_bid"
+            elif f > p.flow_pull and position <= 0:     # buyers lifting asks
+                ask_qty, reason = 0.0, "flow_pull_ask"
 
         return Quote(bid if bid_qty else None, bid_qty, ask if ask_qty else None, ask_qty, reason)

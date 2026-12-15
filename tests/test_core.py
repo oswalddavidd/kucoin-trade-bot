@@ -128,3 +128,16 @@ def test_imbalance_pull_drops_thin_side_but_never_the_reducing_side():
     assert thin_bid.bid_px is None and thin_bid.ask_px is not None
     short = Quoter(p, FeeModel()).quote(0.0, 100.0, 100.01, -3.0, bid_size=5, ask_size=95)
     assert short.bid_px is not None      # buying reduces a short: keep it
+
+
+def test_flow_pull_steps_aside_from_one_sided_selling():
+    from dataclasses import replace
+    p = replace(StrategyParams(tick=0.01, lot=0.01), flow_pull=0.6, flow_halflife_secs=5.0)
+    q = Quoter(p, FeeModel())
+    for k in range(5):
+        q.on_trade(float(k), 100.0, 10.0, "sell")
+    assert q.flow(5.0) < -0.9
+    flat = q.quote(5.0, 100.0, 100.01, 0.0)
+    assert flat.bid_px is None and flat.ask_px is not None
+    short = q.quote(5.0, 100.0, 100.01, -3.0)
+    assert short.bid_px is not None        # buying reduces the short: keep it
